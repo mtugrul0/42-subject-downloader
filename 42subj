@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# 42 subject PDF indirici
+# Kullanım: 42subj <pdf_url> [çıktı_dosyası]
+# Cookie, ~/.config/42/cookie dosyasından okunur (sadece Value değeri).
+
+set -euo pipefail
+
+COOKIE_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/42/cookie"
+COOKIE_NAME="_intra_42_session_production"
+UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+
+if [[ $# -lt 1 ]]; then
+    echo "Kullanım: $(basename "$0") <pdf_url> [çıktı_dosyası]" >&2
+    exit 1
+fi
+
+url="$1"
+# Varsayılan isim: URL'deki proje id'si ile, ör. subject_227443.pdf
+id="$(basename "$(dirname "$url")")"
+out="${2:-subject_${id}.pdf}"
+
+if [[ ! -r "$COOKIE_FILE" ]]; then
+    echo "Cookie dosyası yok: $COOKIE_FILE" >&2
+    echo "Tarayıcıdan $COOKIE_NAME değerini kopyalayıp şununla kaydet:" >&2
+    echo "  mkdir -p \"$(dirname "$COOKIE_FILE")\" && read -rs c && printf '%s' \"\$c\" > \"$COOKIE_FILE\" && chmod 600 \"$COOKIE_FILE\"" >&2
+    exit 1
+fi
+
+cookie="$(tr -d '[:space:]' < "$COOKIE_FILE")"
+tmp="$(mktemp)"
+trap 'rm -f "$tmp"' EXIT
+
+# Cookie'yi komut satırına değil stdin üzerinden veriyoruz (ps'te görünmesin diye)
+if ! printf 'cookie = "%s=%s"\n' "$COOKIE_NAME" "$cookie" \
+    | curl -K - -fsSL -A "$UA" -e "https://projects.intra.42.fr/" -o "$tmp" "$url"; then
+    echo "İndirme başarısız. 403 aldıysan cookie'nin süresi dolmuş olabilir, yenisini kaydet." >&2
+    exit 1
+fi
+
+if [[ "$(head -c 4 "$tmp")" != "%PDF" ]]; then
+    echo "İnen dosya PDF değil (muhtemelen giriş sayfası). Cookie'yi yenile." >&2
+    exit 1
+fi
+
+mv "$tmp" "$out"
+trap - EXIT
+echo "İndirildi: $out"
