@@ -21,13 +21,34 @@ Make sure `~/.local/bin` is in your `PATH`.
 1. Log in to intra and open any intra page (e.g. `https://projects.intra.42.fr`).
 2. Open DevTools → **Application** → **Cookies** → the intra domain.
 3. Copy the **Value** of `_intra_42_session_production`.
-4. Save it (input is hidden and stays out of your shell history):
+4. Save it:
 
 ```bash
-mkdir -p ~/.config/42 && read -rs c && printf '%s' "$c" > ~/.config/42/cookie && chmod 600 ~/.config/42/cookie
+42subj --set-cookie
 ```
 
-Repeat this when the session expires — `42subj` will tell you.
+Paste the value **once** and press **Enter**.
+
+> [!NOTE]
+> Nothing appears on screen while you paste. That's on purpose: the cookie stays
+> off your screen and out of your shell history. Don't paste it a second time.
+
+`42subj --set-cookie` saves the cookie to `~/.config/42/cookie` (readable only by you),
+prints how many characters it saved, and checks it against intra right away.
+If you pasted twice by accident, it notices and keeps a single copy.
+
+To test the saved cookie at any time:
+
+```bash
+42subj --check
+```
+
+```text
+Cookie test ediliyor...
+Cookie geçerli, PDF indirebilirsin.
+```
+
+Sessions expire. When a download fails, `42subj` tells you to run `--set-cookie` again.
 
 ## Usage
 
@@ -36,9 +57,11 @@ Repeat this when the session expires — `42subj` will tell you.
 ```
 
 ```bash
-42subj https://cdn.intra.42.fr/pdf/pdf/227443/en.subject.pdf            # -> subject_227443.pdf
-42subj https://cdn.intra.42.fr/pdf/pdf/227443/en.subject.pdf libft.pdf  # custom name
+42subj https://cdn.intra.42.fr/pdf/pdf/227443/en.subject.pdf        # -> en.subject.pdf
+42subj https://cdn.intra.42.fr/pdf/pdf/227443/en.subject.pdf Libft  # -> Libft.pdf
 ```
+
+`.pdf` is added to the output name if you leave it out.
 
 To get the URL: right-click the subject link on the project page → *Copy link address*.
 
@@ -48,6 +71,7 @@ Your session cookie gives full access to your intra account.
 
 - Never commit `~/.config/42/cookie` or paste its value anywhere.
 - The script passes the cookie to `curl` via stdin, so it doesn't show up in `ps`.
+- `--check` only sends the cookie to `projects.intra.42.fr`; downloads only send it to the URL you give.
 
 ## Requirements
 
