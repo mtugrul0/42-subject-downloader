@@ -44,8 +44,8 @@ To test the saved cookie at any time:
 ```
 
 ```text
-Cookie test ediliyor...
-Cookie geçerli, PDF indirebilirsin.
+Testing cookie...
+Cookie is valid, you can download PDFs.
 ```
 
 Sessions expire. When a download fails, `42subj` tells you to run `--set-cookie` again.
@@ -62,6 +62,18 @@ Sessions expire. When a download fails, `42subj` tells you to run `--set-cookie`
 ```
 
 `.pdf` is added to the output name if you leave it out.
+
+## Language
+
+Messages are in English. They switch to Turkish when your locale is Turkish
+(`LANG=tr_TR.UTF-8`, for example). To pick the language yourself, set `SUBJ_LANG`:
+
+```bash
+echo 'export SUBJ_LANG=tr' >> ~/.bashrc   # Turkish
+echo 'export SUBJ_LANG=en' >> ~/.bashrc   # English
+```
+
+Mesajlar Türkçe olsun istiyorsan yukarıdaki `SUBJ_LANG=tr` satırını kullan.
 
 To get the URL: right-click the subject link on the project page → *Copy link address*.
 

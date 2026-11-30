@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# 42 subject PDF indirici
-# Kullanım:
-#   42subj <pdf_url> [çıktı_dosyası]   subject PDF'ini indir
-#   42subj --set-cookie                 intra cookie'sini kaydet
-#   42subj --check                      kayıtlı cookie geçerli mi test et
-# Cookie, ~/.config/42/cookie dosyasından okunur (sadece Value değeri).
+# 42subj - download 42 intra subject PDFs
+#   42subj <pdf_url> [output_file]   download a subject PDF
+#   42subj --set-cookie              save your intra session cookie
+#   42subj --check                   test the saved cookie
+# The cookie is read from ~/.config/42/cookie (the Value only).
+# Messages are in English, or Turkish when SUBJ_LANG=tr or your locale is tr_*.
 
 set -euo pipefail
 
@@ -13,33 +13,57 @@ COOKIE_NAME="_intra_42_session_production"
 UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
 PROG="$(basename "$0")"
 
+# Language: SUBJ_LANG wins, otherwise the locale (LC_ALL > LC_MESSAGES > LANG)
+lang="${SUBJ_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}"
+case "$lang" in
+    tr*|TR*) TR=1 ;;
+    *)       TR=0 ;;
+esac
+
+# say "English" "Türkçe"
+say() { if (( TR )); then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi; }
+err() { say "$@" >&2; }
+
 usage() {
-    cat >&2 <<EOF
+    if (( TR )); then
+        cat >&2 <<EOF
 Kullanım:
   $PROG <pdf_url> [çıktı_dosyası]   subject PDF'ini indir
   $PROG --set-cookie                 intra cookie'sini kaydet
   $PROG --check                      kayıtlı cookie geçerli mi test et
 EOF
+    else
+        cat >&2 <<EOF
+Usage:
+  $PROG <pdf_url> [output_file]   download a subject PDF
+  $PROG --set-cookie              save your intra session cookie
+  $PROG --check                   test the saved cookie
+EOF
+    fi
     exit 1
 }
 
 need_cookie() {
     if [[ ! -s "$COOKIE_FILE" ]]; then
-        echo "Kayıtlı cookie yok. Önce şunu çalıştır: $PROG --set-cookie" >&2
+        err "No saved cookie. Run this first: $PROG --set-cookie" \
+            "Kayıtlı cookie yok. Önce şunu çalıştır: $PROG --set-cookie"
         exit 1
     fi
 }
 
-# Cookie'yi komut satırına değil stdin üzerinden veriyoruz (ps'te görünmesin diye)
+# Pass the cookie to curl via stdin, not the command line (keeps it out of ps)
 curl_with_cookie() {
     printf 'cookie = "%s=%s"\n' "$COOKIE_NAME" "$(tr -d '[:space:]' < "$COOKIE_FILE")" \
         | curl -K - -A "$UA" "$@"
 }
 
 set_cookie() {
-    echo "Tarayıcıdan $COOKIE_NAME değerini kopyala,"
-    echo "buraya BİR KERE yapıştır ve Enter'a bas."
-    echo "(Güvenlik için yapıştırdığın değer ekranda görünmez, bu normal.)"
+    say "Copy the value of $COOKIE_NAME from your browser," \
+        "Tarayıcıdan $COOKIE_NAME değerini kopyala,"
+    say "paste it here ONCE and press Enter." \
+        "buraya BİR KERE yapıştır ve Enter'a bas."
+    say "(For security, nothing shows up on screen while you paste. That's normal.)" \
+        "(Güvenlik için yapıştırdığın değer ekranda görünmez, bu normal.)"
     printf '> '
     local c
     IFS= read -rs c || true
@@ -47,43 +71,53 @@ set_cookie() {
     c="$(printf '%s' "$c" | tr -d '[:space:]')"
 
     if [[ -z "$c" ]]; then
-        echo "Hiçbir şey yapıştırılmadı, kaydedilmedi. Tekrar dene." >&2
+        err "Nothing was pasted, nothing saved. Try again." \
+            "Hiçbir şey yapıştırılmadı, kaydedilmedi. Tekrar dene."
         exit 1
     fi
 
-    # İki kere yapıştırılmışsa (değer kendini tekrar ediyorsa) teke indir
+    # If the value was pasted twice (it repeats itself), keep one copy
     local len=${#c} half=$(( ${#c} / 2 ))
     if (( len % 2 == 0 )) && [[ "${c:0:half}" == "${c:half}" ]]; then
         c="${c:0:half}"
-        echo "Değer iki kere yapıştırılmış görünüyor, tek kopyası kaydediliyor."
+        say "Looks like the value was pasted twice, saving a single copy." \
+            "Değer iki kere yapıştırılmış görünüyor, tek kopyası kaydediliyor."
     fi
 
     mkdir -p "$(dirname "$COOKIE_FILE")"
     (umask 077 && printf '%s' "$c" > "$COOKIE_FILE")
     chmod 600 "$COOKIE_FILE"
-    echo "Kaydedildi: $COOKIE_FILE (${#c} karakter)"
+    say "Saved: $COOKIE_FILE (${#c} characters)" \
+        "Kaydedildi: $COOKIE_FILE (${#c} karakter)"
 
     check_cookie
 }
 
 check_cookie() {
     need_cookie
-    echo "Cookie test ediliyor..."
+    say "Testing cookie..." "Cookie test ediliyor..."
     local code
     code="$(curl_with_cookie -s -o /dev/null -w '%{http_code}' "https://projects.intra.42.fr/")" || code="000"
     case "$code" in
-        200) echo "Cookie geçerli, PDF indirebilirsin." ;;
-        3*)  echo "Cookie geçersiz veya süresi dolmuş. Yenisini kaydet: $PROG --set-cookie" >&2; exit 1 ;;
-        000) echo "intra'ya bağlanılamadı, internet bağlantını kontrol et." >&2; exit 1 ;;
-        *)   echo "Beklenmeyen cevap (HTTP $code). Biraz sonra tekrar dene." >&2; exit 1 ;;
+        200) say "Cookie is valid, you can download PDFs." \
+                 "Cookie geçerli, PDF indirebilirsin." ;;
+        3*)  err "Cookie is invalid or expired. Save a new one: $PROG --set-cookie" \
+                 "Cookie geçersiz veya süresi dolmuş. Yenisini kaydet: $PROG --set-cookie"
+             exit 1 ;;
+        000) err "Could not reach intra, check your internet connection." \
+                 "intra'ya bağlanılamadı, internet bağlantını kontrol et."
+             exit 1 ;;
+        *)   err "Unexpected response (HTTP $code). Try again later." \
+                 "Beklenmeyen cevap (HTTP $code). Biraz sonra tekrar dene."
+             exit 1 ;;
     esac
 }
 
 download() {
     local url="$1" out
-    # Varsayılan isim URL'deki dosya adı, ör. en.subject.pdf
+    # Default name is the file name in the URL, e.g. en.subject.pdf
     out="${2:-$(basename "${url%%\?*}")}"
-    # Uzantı yoksa .pdf ekle (Libft -> Libft.pdf)
+    # Add .pdf if missing (Libft -> Libft.pdf)
     [[ "$out" == *.[pP][dD][fF] ]] || out="$out.pdf"
 
     need_cookie
@@ -92,20 +126,22 @@ download() {
     trap 'rm -f "$tmp"' EXIT
 
     if ! curl_with_cookie -fsSL -e "https://projects.intra.42.fr/" -o "$tmp" "$url"; then
-        echo "İndirme başarısız. Linki ve cookie'yi kontrol et: $PROG --check" >&2
+        err "Download failed. Check the link and your cookie: $PROG --check" \
+            "İndirme başarısız. Linki ve cookie'yi kontrol et: $PROG --check"
         exit 1
     fi
 
     if [[ "$(head -c 4 "$tmp")" != "%PDF" ]]; then
-        echo "İnen dosya PDF değil (muhtemelen giriş sayfası). Cookie'yi yenile: $PROG --set-cookie" >&2
+        err "The downloaded file is not a PDF (probably the login page). Renew your cookie: $PROG --set-cookie" \
+            "İnen dosya PDF değil (muhtemelen giriş sayfası). Cookie'yi yenile: $PROG --set-cookie"
         exit 1
     fi
 
-    # mktemp dosyayı 600 izniyle açar; normal dosya izni ver
+    # mktemp creates the file with mode 600; give it normal permissions
     chmod 644 "$tmp"
     mv "$tmp" "$out"
     trap - EXIT
-    echo "İndirildi: $out"
+    say "Downloaded: $out" "İndirildi: $out"
 }
 
 case "${1:-}" in
